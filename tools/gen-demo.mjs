@@ -199,8 +199,9 @@ function glyphFor(ref, { site, settings }, where) {
 function configIndex(item, s) {
   let i;
   if (!s.options.length) return undefined;
-  if (item.PowerSettings?.ACValue !== undefined) {
-    i = s.options.findIndex((o) => parseFloat(o) === item.PowerSettings.ACValue);
+  const numericValue = item.PowerSettings?.ACValue ?? item.PowerSettings?.Value;
+  if (numericValue !== undefined) {
+    i = s.options.findIndex((o) => parseFloat(o) === numericValue);
     return i < 0 ? undefined : i;
   }
   if (item.PowerSettings) i = item.PowerSettings.ACIndex;
