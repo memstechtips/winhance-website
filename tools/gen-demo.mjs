@@ -166,10 +166,10 @@ const SHELL_PAGES = [...FEATURE_PAGES, 'Autounattend'];
 // The SoftwareAppsViewModel flags the Software & Apps View menu may bind. demo/winhance-demo.js mirrors each
 // by name (appsChoices, appsFlag), so a flag that is not listed fails the build until it is mirrored there.
 const APPS_VIEW_FLAGS = ['IsCardView', 'IsTableView', 'IsCompactView', 'IsSortInstalledFirst', 'IsSortNameAsc', 'IsSortNameDesc',
-  'IsSortEnabled', 'IsFilterAll', 'IsFilterInstalled', 'IsFilterUpdates', 'IsExternalAppsTabSelected'];
+  'IsSortEnabled', 'IsFilterAll', 'IsFilterInstalled', 'IsFilterUpdates', 'IsFilterIgnoredUpdates', 'CanFilterUpdates', 'IsExternalAppsTabSelected'];
 // The commands a plain item of that menu may run. The demo's click handler closes the menu and does nothing
 // else (data-command), as the app's does when the save dialog it opens is cancelled.
-const APPS_VIEW_COMMANDS = ['ExportListCommand'];
+const APPS_VIEW_COMMANDS = ['ExportListCommand', 'ExportSelectedListCommand'];
 
 function strings(table, keys) {
   return Object.fromEntries(Object.entries(keys).map(([k, key]) => [k, str(table, key)]));
@@ -253,7 +253,7 @@ function settingData(s, glyphs, icons) {
     windowsDefault: indexes((o) => o.isWindowsDefault),
     writes,
   };
-  if (s.isSubjectivePreference) out.preference = true;
+  if (s.isSubjectivePreference && !out.recommended.length) out.preference = true;
   // NewBadgeService: on a first run the baseline is 0.0.0, so every setting with an AddedInVersion is NEW.
   if (s.addedInVersion) out.isNew = true;
   if (s.uiParentId) out.parent = s.uiParentId;
@@ -479,11 +479,11 @@ export function generate({ appRoot, siteDir, iconsRepo }) {
   const wimVm = readFileSync(join(appRoot, 'src/Winhance.UI/Features/WimUtil/ViewModels/WimUtilViewModel.cs'), 'utf8');
   const wimSteps = [];
   for (const m of wimVm.matchAll(/Step(\d)State = new WizardStepState\s*\{([^}]*)\}/g)) {
-    const icon = m[2].match(/Icon = FluentIcons\.Common\.Icon\.(\w+)/)?.[1];
-    if (!icon) throw new Error(`WimUtilViewModel step ${m[1]} has no FluentIcons Icon this generator can read`);
+    const icon = m[2].match(/Icon = (?:Winhance\.UI\.Glyphs|FluentIcons\.Common)\.Icon\.(\w+)/)?.[1];
+    if (!icon) throw new Error(`WimUtilViewModel step ${m[1]} has no step icon this generator can read`);
     wimSteps[Number(m[1]) - 1] = useGlyph(icon, `WIMUtil step ${m[1]}`);
   }
-  const usbStep = wimVm.match(/Step4State\.Icon = \w+ \? FluentIcons\.Common\.Icon\.(\w+) : FluentIcons\.Common\.Icon\.(\w+)/);
+  const usbStep = wimVm.match(/Step4State\.Icon = \w+ \? (?:Winhance\.UI\.Glyphs|FluentIcons\.Common)\.Icon\.(\w+) : (?:Winhance\.UI\.Glyphs|FluentIcons\.Common)\.Icon\.(\w+)/);
   if (wimSteps.length !== 4 || wimSteps.includes(undefined) || !usbStep) throw new Error('WimUtilViewModel.InitializeStepStates no longer defines four steps with a USB icon on step 4 -- update gen-demo.mjs');
   const wimIcons = { steps: wimSteps, step4Usb: useGlyph(usbStep[1], 'WIMUtil step 4 USB') };
   for (const [k, name, color] of [['iso', 'DocumentSearch'], ['folder', 'FolderOpen'], ['plug', 'PlugConnected'], ['wrench', 'WrenchScrewdriver'],

@@ -159,6 +159,52 @@ test('app items: every ItemDefinition block, escaped quotes kept, flags and dete
   ]);
 });
 
+test('catalog groups scope default kinds and inherited names, with item overrides', () => {
+  const src = `return new ItemGroup
+{
+    Name = "Browsers",
+    InheritGroupName = true,
+    DefaultKind = WindowsAppKind.AppxPackage,
+    Items =
+    [
+        new()
+        {
+            Id = "a",
+            Name = "A",
+            ExternalApp = new()
+            {
+                DownloadUrl = "example",
+            },
+            CanBeReinstalled = false,
+        },
+        new ItemDefinition
+        {
+            Id = "b",
+            Name = "B",
+            GroupName = "Override",
+            Kind = WindowsAppKind.Capability,
+        },
+    ]
+};
+return new ItemGroup
+{
+    Name = "Other",
+    Items =
+    [
+        new()
+        {
+            Id = "c",
+            Name = "C",
+        },
+    ]
+};`;
+  assert.deepEqual(parseAppItems(src.replaceAll('\n', '\r\n')), [
+    { id: 'a', name: 'A', description: '', group: 'Browsers', kind: 'AppxPackage', permanent: true },
+    { id: 'b', name: 'B', description: '', group: 'Override', kind: 'Capability' },
+    { id: 'c', name: 'C', description: '', group: '' },
+  ]);
+});
+
 test('repo icon keys follow RepoIconKey.cs: winget, then choco, then the id for external; detection name for Windows', () => {
   assert.equal(repoIconKey({ id: 'external-app-x', winget: 'Mozilla.Firefox', choco: 'firefox' }), 'external/mozilla.firefox.png');
   assert.equal(repoIconKey({ id: 'external-app-x', choco: 'Firefox' }), 'external/firefox.png');
@@ -326,9 +372,12 @@ test('Software & Apps View menu: icon, label, and items in order with the flags 
     public string SortNameAscText => _localizationService.GetStringOrDefault("SoftwareApps_Sort_NameAZ", "Name A-Z");
     public string SortTableHintText => _localizationService.GetStringOrDefault("SoftwareApps_Sort_TableHint", "Sort with the column headers");
     public string FilterUpdatesText => _localizationService.GetString("SoftwareApps_ShowUpdatesOnly");
+    public string FilterIgnoredUpdatesText => _localizationService.GetString("SoftwareApps_ShowIgnoredUpdates");
+    public string ExportSelectedListText => _localizationService.GetString("SoftwareApps_ExportSelected");
     public string ExportListText => _localizationService.GetString("SoftwareApps_ExportList");`;
   const strings = { View_Menu: 'View', ViewMode_Card: 'Card View', SoftwareApps_Sort_NameAZ: 'Name A-Z',
     SoftwareApps_Sort_TableHint: 'Sort with the column headers', SoftwareApps_ShowUpdatesOnly: 'Show apps with updates only',
+    SoftwareApps_ShowIgnoredUpdates: 'Ignored updates', SoftwareApps_ExportSelected: 'Export selected',
     SoftwareApps_ExportList: 'Export list as CSV' };
   const xaml = (items) => `<DropDownButton x:Name="ViewMenuButton"
                             ToolTipService.ToolTip="{x:Bind ViewModel.ViewMenuText, Mode=OneWay}">
@@ -360,6 +409,13 @@ test('Software & Apps View menu: icon, label, and items in order with the flags 
                                              IsChecked="{x:Bind ViewModel.IsFilterUpdates, Mode=OneWay}"
                                              Visibility="{x:Bind ViewModel.IsExternalAppsTabSelected, Mode=OneWay, Converter={StaticResource BooleanToVisibilityConverter}}"
                                              Click="FilterUpdates_Click"/>
+                        <RadioMenuFlyoutItem GroupName="AppsFilter"
+                                             Text="{x:Bind ViewModel.FilterIgnoredUpdatesText, Mode=OneWay}"
+                                             IsChecked="{x:Bind ViewModel.IsFilterIgnoredUpdates, Mode=OneWay}"
+                                             Visibility="{x:Bind ViewModel.CanFilterUpdates, Mode=OneWay}"
+                                             Click="FilterIgnoredUpdates_Click"/>
+                        <MenuFlyoutItem Text="{x:Bind ViewModel.ExportSelectedListText, Mode=OneWay}"
+                                        Command="{x:Bind ViewModel.ExportSelectedListCommand}"/>
                         <MenuFlyoutItem Text="{x:Bind ViewModel.ExportListText, Mode=OneWay}"
                                         Command="{x:Bind ViewModel.ExportListCommand}"/>`;
   assert.deepEqual(parseAppsViewMenu(xaml(items), vm, strings), {
@@ -371,6 +427,8 @@ test('Software & Apps View menu: icon, label, and items in order with the flags 
       { label: 'Name A-Z', group: 'AppsSortMode', checked: 'IsSortNameAsc', enabled: 'IsSortEnabled' },
       { label: 'Sort with the column headers', visible: 'IsTableView', disabled: true },
       { label: 'Show apps with updates only', visible: 'IsExternalAppsTabSelected', group: 'AppsFilter', checked: 'IsFilterUpdates' },
+      { label: 'Ignored updates', visible: 'CanFilterUpdates', group: 'AppsFilter', checked: 'IsFilterIgnoredUpdates' },
+      { label: 'Export selected', command: 'ExportSelectedListCommand' },
       { label: 'Export list as CSV', command: 'ExportListCommand' },
     ],
   });

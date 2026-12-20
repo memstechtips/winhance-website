@@ -37,7 +37,7 @@
     appsTab: start.tab || 'windows',
     appsView: 'card',
     appsSort: 'installedFirst',
-    appsFilter: { windows: 'all', external: 'all' },
+    appsFilter: 'all', savedAppsFilter: 'all',
     tableSort: null,
     picked: {},
     groupsClosed: {},
@@ -104,13 +104,14 @@
   function hasChoices(s) { return s.control !== 'Action' && s.control !== 'List' && s.control !== 'TextBox'; }
   function hasBadgeData(s) { return hasChoices(s) && (s.recommended.length > 0 || s.windowsDefault.length > 0); }
 
-  // FeatureBadgeAggregator: one denominator, the settings that carry badge data.
+  // Count only settings with a target for the displayed role.
   function featureCounts(f) {
-    var c = { rec: 0, def: 0, total: 0, isNew: 0 };
+    var c = { rec: 0, def: 0, recTotal: 0, defTotal: 0, isNew: 0 };
     f.settings.forEach(function (s) {
       if (s.isNew) c.isNew++;
       if (!hasBadgeData(s)) return;
-      c.total++;
+      if (s.recommended.length) c.recTotal++;
+      if (s.windowsDefault.length) c.defTotal++;
       if (s.recommended.length && matches(s, s.recommended)) c.rec++;
       if (s.windowsDefault.length && matches(s, s.windowsDefault)) c.def++;
     });
@@ -386,9 +387,11 @@
 
   function countPills(f) {
     var c = featureCounts(f), C = S.common, bi = app.shell.badgeIcons;
-    if (!state.badgesOn || !c.total) return '';
-    return '<span class="wd-pills"><span class="wd-pill wd-pill-rec' + (c.rec ? '' : ' is-zero') + '">' + glyph(bi.recommended) + esc(C.recommended + ' ' + c.rec + '/' + c.total) + '</span>' +
-      '<span class="wd-pill wd-pill-def' + (c.def ? '' : ' is-zero') + '">' + glyph(bi.default) + esc(C.default + ' ' + c.def + '/' + c.total) + '</span></span>';
+    if (!state.badgesOn) return '';
+    var pills = '';
+    if (c.recTotal) pills += '<span class="wd-pill wd-pill-rec' + (c.rec ? '' : ' is-zero') + '">' + glyph(bi.recommended) + esc(C.recommended + ' ' + c.rec + '/' + c.recTotal) + '</span>';
+    if (c.defTotal) pills += '<span class="wd-pill wd-pill-def' + (c.def ? '' : ' is-zero') + '">' + glyph(bi.default) + esc(C.default + ' ' + c.def + '/' + c.defTotal) + '</span>';
+    return pills ? '<span class="wd-pills">' + pills + '</span>' : '';
   }
 
   function overview(area) {
@@ -533,9 +536,12 @@
   // WindowsAppsViewModel / ExternalAppsViewModel.FilterItem: the View menu's filter, then the search text.
   // The demo's PC is a fresh install, so no app in it has an update.
   function searchApps(list) {
-    var q = state.query.trim().toLowerCase(), f = state.appsFilter[state.appsTab];
+    var q = state.query.trim().toLowerCase(), f = state.appsFilter;
     return list.filter(function (a) {
-      return (f === 'all' || (f === 'installed' ? !!a.installed : !!a.hasUpdate)) && (!q || (a.name + ' ' + a.description).toLowerCase().indexOf(q) >= 0);
+      if (f === 'installed' && !a.installed) return false;
+      if (f === 'updates' && !a.hasUpdate) return false;
+      if (f === 'ignored' && !a.isUpdateIgnored) return false;
+      return !q || (a.name + ' ' + a.description).toLowerCase().indexOf(q) >= 0;
     });
   }
 
@@ -586,13 +592,15 @@
     IsCardView: ['view', 'card'], IsTableView: ['view', 'table'], IsCompactView: ['view', 'compact'],
     IsSortInstalledFirst: ['sort', 'installedFirst'], IsSortNameAsc: ['sort', 'az'], IsSortNameDesc: ['sort', 'za'],
     IsFilterAll: ['filter', 'all'], IsFilterInstalled: ['filter', 'installed'], IsFilterUpdates: ['filter', 'updates'],
+    IsFilterIgnoredUpdates: ['filter', 'ignored'],
   };
 
   function appsFlag(name) {
     if (name === 'IsSortEnabled') return state.appsView !== 'table';
+    if (name === 'CanFilterUpdates') return state.mode === 'Normal';
     if (name === 'IsExternalAppsTabSelected') return state.appsTab === 'external';
     var c = appsChoices[name];
-    return (c[0] === 'view' ? state.appsView : c[0] === 'sort' ? state.appsSort : state.appsFilter[state.appsTab]) === c[1];
+    return (c[0] === 'view' ? state.appsView : c[0] === 'sort' ? state.appsSort : state.appsFilter) === c[1];
   }
 
   function chooseApps(name) {
@@ -600,9 +608,9 @@
     if (c[0] === 'view') state.appsView = c[1];
     else if (c[0] === 'sort') state.appsSort = c[1];
     else {
-      // SoftwareAppsViewModel.SetFilter: updates exist on External Software only, so Windows Apps keeps its filter.
-      state.appsFilter.external = c[1];
-      if (c[1] !== 'updates') state.appsFilter.windows = c[1];
+      // SoftwareAppsViewModel.SetFilter shares both tabs' filter and remembers only All or Installed.
+      state.appsFilter = c[1];
+      if (c[1] === 'all' || c[1] === 'installed') state.savedAppsFilter = c[1];
     }
   }
 
@@ -611,7 +619,11 @@
     var items = vm.items.map(function (m) {
       if (m.separator) return '<div class="wd-flyout-sep" role="separator"></div>';
       if (m.visible && !appsFlag(m.visible)) return '';
-      if (m.command) return '<button type="button" class="wd-flyout-item wd-flyout-toggle" role="menuitem" data-command="' + m.command + '"><span class="wd-flyout-check"></span><span>' + esc(m.label) + '</span></button>';
+      if (m.command) {
+        var disabled = m.command === 'ExportSelectedListCommand' && !pickedIn(state.appsTab);
+        return '<button type="button" class="wd-flyout-item wd-flyout-toggle' + (disabled ? ' is-disabled' : '') + '" role="menuitem" data-command="' + m.command + '"' +
+          (disabled ? ' disabled' : '') + '><span class="wd-flyout-check"></span><span>' + esc(m.label) + '</span></button>';
+      }
       if (m.checked) return radioItem('data-apps-choice="' + m.checked + '"', appsFlag(m.checked), m.label, m.enabled && !appsFlag(m.enabled));
       return '<button type="button" class="wd-flyout-item wd-flyout-toggle is-disabled" role="menuitem" disabled><span class="wd-flyout-check"></span><span>' + esc(m.label) + '</span></button>';
     }).join('');
@@ -996,6 +1008,7 @@
   }
 
   function renderAll() {
+    if (!appsFlag('CanFilterUpdates')) state.appsFilter = state.savedAppsFilter;
     host.innerHTML = '<div class="' + windowClasses() + '" data-page="' + state.page + '">' + titleBar() + modeBar() +
       '<div class="wd-body">' + nav() + '<main class="wd-page">' + pageHtml() + '</main></div>' + dialogHtml() + '</div>';
     win = host.firstChild;
@@ -1385,7 +1398,7 @@
     if (dd.tech) { state.techOpen[dd.tech] = !state.techOpen[dd.tech]; refreshCard(settingById(dd.tech)); return; }
     if (dd.set) return setValue(settingById(dd.set), Number(dd.to), 'quickset');
     if (dd.tab) { state.appsTab = dd.tab; state.menu = null; state.tableSort = null; renderPage(); return; }
-    // ExportListCommand opens a save dialog, which a web page can't; the demo closes the menu and stops there.
+    // Both export commands simulate cancelling the app's save dialog.
     if (dd.command) { state.menu = null; renderPage(true); return; }
     if (dd.appsChoice) { chooseApps(dd.appsChoice); state.menu = null; renderPage(appsChoices[dd.appsChoice][0] === 'sort'); return; }
     if (dd.col) {
