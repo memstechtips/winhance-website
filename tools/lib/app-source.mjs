@@ -214,12 +214,21 @@ export function parseTitleBar(text, { vmKeys, strings, colors = {}, vm = '' }) {
 
 // ItemDefinition blocks in the SoftwareApps catalogs: Name, Description, GroupName, CanBeReinstalled.
 export function parseAppItems(text) {
+  return text.split(/\bnew\s+ItemGroup\s*\{/).flatMap(parseGroupItems);
+}
+
+function parseGroupItems(group) {
+  // ItemGroup.ApplyDefaults supplies only missing fields. Read the header before the first item.
+  const header = group.split(/\bItems\s*=/, 1)[0];
+  const defaultKind = header.match(/\bDefaultKind\s*=\s*WindowsAppKind\.(\w+)/)?.[1];
+  const inheritedName = /\bInheritGroupName\s*=\s*true/.test(header) ? header.match(/\bName\s*=\s*"([^"]+)"/)?.[1] : undefined;
   const items = [];
-  for (const [, body] of text.matchAll(/new ItemDefinition\s*\{([\s\S]*?)\n\s{16,20}\}/g)) {
+  // Match the closing brace at the item's indentation, skipping nested ExternalApp initializers.
+  for (const [, , body] of group.matchAll(/^([ \t]*)new(?:\s+ItemDefinition|\(\))\s*\{([\s\S]*?)\n\1\}/gm)) {
     const get = (field) => body.match(new RegExp(`\\b${field}\\s*=\\s*"((?:[^"\\\\]|\\\\.)*)"`))?.[1];
     const name = get('Name');
     if (!name) continue;
-    const item = { id: need(get('Id'), `Id of ${name}`, APP_PATHS.appCatalogs), name, description: get('Description') ?? '', group: get('GroupName') ?? '' };
+    const item = { id: need(get('Id'), `Id of ${name}`, APP_PATHS.appCatalogs), name, description: get('Description') ?? '', group: get('GroupName') ?? inheritedName ?? '' };
     if (get('WebsiteUrl')) item.website = get('WebsiteUrl');
     const winget = body.match(/\bWinGetPackageId\s*=\s*\[\s*"([^"]+)"/)?.[1];
     if (winget) item.winget = winget;
@@ -231,7 +240,7 @@ export function parseAppItems(text) {
     const appx = body.match(/\bAppxPackageName\s*=\s*\[([^\]]*)\]/)?.[1];
     if (appx) item.appx = [...appx.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
     for (const [field, key] of [['CapabilityName', 'capability'], ['OptionalFeatureName', 'feature']]) if (get(field)) item[key] = get(field);
-    const kind = body.match(/\bKind\s*=\s*WindowsAppKind\.(\w+)/)?.[1];
+    const kind = body.match(/\bKind\s*=\s*WindowsAppKind\.(\w+)/)?.[1] ?? defaultKind;
     if (kind) item.kind = kind;
     items.push(item);
   }

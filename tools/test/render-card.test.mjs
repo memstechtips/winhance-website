@@ -264,7 +264,9 @@ test('card badges: win11-only, laptops-only, added-in, and the preference pill w
   assert.match(cardBadges(byId['lid-close-action']), /<span class="setting-badge laptops"[^>]*>Laptops only<\/span>/);
   assert.match(cardBadges(byId['power-hybrid-sleep']), /<span class="setting-badge hardware"[^>]*>Hybrid sleep capable PCs<\/span>/);
   assert.match(cardBadges(byId['theme-mode-apps']), /<span class="setting-badge added"[^>]*>Added in v26\.07\.22<\/span>/);
-  const pref = cardBadges(byId['sound-startup'], () => null, pills);
+  assert.doesNotMatch(cardBadges(byId['sound-startup'], () => null, pills), /mx-pill-preference/);
+  const pref = cardBadges(byId['region-time-zone'], () => null, pills);
+  assert.match(pref, /Your choice/);
   assert.match(pref, /<span class="mx-pill mx-pill-preference"/);
   assert.match(pref, new RegExp(`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${pills.preference.path.slice(0, 12)}`));
   assert.doesNotMatch(pref, /setting-badge preference/);

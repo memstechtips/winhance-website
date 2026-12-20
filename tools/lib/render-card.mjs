@@ -526,8 +526,8 @@ export function cardBadges(s, urlFor = () => null, pillIcons = {}) {
     else out.push(badge('hardware', hw, ''));
   }
   if (s.availability.requiresAdvancedUnlock) out.push(badge('advanced', 'Advanced', 'Hidden until Advanced mode is unlocked in Winhance'));
-  if (s.isSubjectivePreference) {
-    out.push(pill('preference', 'Preference', "Personal preference — Winhance may suggest a value, but there's no objectively correct answer. Choose whatever fits you.", pillIcons.preference));
+  if (s.isSubjectivePreference && !s.matrix.options.some((o) => o.isRecommended)) {
+    out.push(pill('preference', 'Your choice', 'Winhance has no recommended value for this setting.', pillIcons.preference));
   }
   if (s.addedInVersion) out.push(badge('added', `Added in v${s.addedInVersion}`, ''));
   return out.join('');

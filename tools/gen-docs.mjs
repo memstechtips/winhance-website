@@ -93,7 +93,7 @@ export function generate({ catalogPath, siteDir, warn = () => {}, themePath = jo
     statics.push(staticSearchEntry(item, body));
   }
   // Each page carries only the icons it uses, from the same vendored set as the landing page.
-  for (const [path, html] of out) out.set(path, spliceSprite(html, siteIcons));
+  for (const [path, html] of out) out.set(path, spliceSprite(html, siteIcons).replaceAll('\r\n', '\n').replace(/^[ \t]+$/gm, ''));
 
   const searchPath = join(siteDir, 'js', 'docs-search.js');
   out.set('js/docs-search.js', spliceBetweenMarkers(readFileSync(searchPath, 'utf8'), START, END, searchEntriesJs([...statics, ...searchEntries({ pages, catalog, contents })])));
